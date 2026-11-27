@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { Bell, LogOut } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { api, NotificationItem, User } from '@/lib/api';
+import { homePathFor, portalLabelFor } from '@/lib/roles';
 import NotificationModal from './NotificationModal';
 
 const MAIN_ACTION = 'Book a donation slot';
@@ -53,6 +54,11 @@ export default function Navbar() {
                     <div className="nav__actions">
                         {isAuthenticated && user ? (
                             <>
+                                {isLanding && (
+                                    <Link className="btn btn--primary" href={homePathFor(user.role)}>
+                                        {portalLabelFor(user.role)}
+                                    </Link>
+                                )}
                                 <button
                                     type="button"
                                     className="icon-btn"

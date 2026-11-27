@@ -7,6 +7,7 @@ import { AuthFlowError, EMAIL_NOT_VERIFIED, useAuth } from '@/context/AuthContex
 import { RefreshCw } from 'lucide-react';
 import PasswordInput from '@/components/PasswordInput';
 import VerifyEmailStep from '@/components/VerifyEmailStep';
+import { homePathFor } from '@/lib/roles';
 
 function LoginForm() {
     const { login, sendVerificationCode } = useAuth();
@@ -35,8 +36,8 @@ function LoginForm() {
         setErrorMessage(null);
 
         try {
-            await login(email, password);
-            router.push('/');
+            const profile = await login(email, password);
+            router.push(homePathFor(profile.role));
         } catch (err: unknown) {
             if (err instanceof AuthFlowError && err.code === EMAIL_NOT_VERIFIED) {
                 await startVerification();
@@ -54,7 +55,7 @@ function LoginForm() {
                 email={email}
                 password={password}
                 intro="Your email isn't verified yet. Enter the code we just emailed you to finish signing in."
-                onVerified={() => router.push('/')}
+                onVerified={(profile) => router.push(homePathFor(profile.role))}
             />
         );
     }
