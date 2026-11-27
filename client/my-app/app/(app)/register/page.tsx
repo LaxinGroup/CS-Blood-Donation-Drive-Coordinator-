@@ -17,7 +17,7 @@ function isSelfAssignableRole(value: string): value is SelfAssignableRole {
 }
 
 export default function RegisterPage() {
-    const { register } = useAuth();
+    const { register, sendVerificationCode } = useAuth();
     const router = useRouter();
 
     const [fullName, setFullName] = useState('');
@@ -27,6 +27,18 @@ export default function RegisterPage() {
     const [isLoading, setIsLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [awaitingCode, setAwaitingCode] = useState(false);
+    const [codeSendFailed, setCodeSendFailed] = useState(false);
+
+    // Request the code explicitly; the verify step offers "Send a new code" if this fails
+    const startVerification = async () => {
+        try {
+            await sendVerificationCode(email);
+            setCodeSendFailed(false);
+        } catch {
+            setCodeSendFailed(true);
+        }
+        setAwaitingCode(true);
+    };
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -35,12 +47,13 @@ export default function RegisterPage() {
 
         try {
             await register({ full_name: fullName, email, password });
-            setAwaitingCode(true);
         } catch (err: unknown) {
             setErrorMessage(err instanceof Error && err.message ? err.message : 'Registration failed.');
-        } finally {
             setIsLoading(false);
+            return;
         }
+        await startVerification();
+        setIsLoading(false);
     };
 
     // A linked older account keeps its original role, so route by the returned profile
@@ -54,13 +67,20 @@ export default function RegisterPage() {
             </div>
 
             {awaitingCode ? (
-                <VerifyEmailStep
-                    email={email}
-                    password={password}
-                    role={role}
-                    intro="Enter the code we emailed you to finish creating your account. If you registered before the sign-in change, your bookings and history come back once you verify."
-                    onVerified={handleVerified}
-                />
+                <div className="grid gap-5">
+                    {codeSendFailed && (
+                        <div className="notice notice--bad" role="alert">
+                            Your account was created, but we couldn&apos;t send the code. Use &quot;Send a new code&quot; below.
+                        </div>
+                    )}
+                    <VerifyEmailStep
+                        email={email}
+                        password={password}
+                        role={role}
+                        intro="Enter the code we emailed you to finish creating your account. If you registered before the sign-in change, your bookings and history come back once you verify."
+                        onVerified={handleVerified}
+                    />
+                </div>
             ) : (
                 <form onSubmit={handleSubmit} className="app-card grid gap-5">
                     {errorMessage && <div className="notice notice--bad" role="alert">{errorMessage}</div>}
