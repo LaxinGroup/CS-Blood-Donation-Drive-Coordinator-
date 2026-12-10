@@ -2,14 +2,23 @@ const { query, executeTransaction, isDbConnected } = require('../config/db');
 const crypto = require('crypto');
 
 const USER_COLUMNS = 'id, auth_user_id, full_name, email, role, last_donation_date, created_at';
-// Roles a person may pick for themselves at sign-up. ADMIN is granted only by an admin.
-const SELF_ASSIGNABLE_ROLES = ['DONOR', 'COORDINATOR', 'STAFF'];
 const UNIQUE_VIOLATION = '23505';
 
 function dbUnavailableError() {
     const err = new Error('Database unavailable. Please try again later.');
     err.statusCode = 503;
     return err;
+}
+
+// pg returns DATE columns as JS Dates; show them as YYYY-MM-DD in messages
+function formatDriveDate(value) {
+    if (value instanceof Date) {
+        const y = value.getFullYear();
+        const m = String(value.getMonth() + 1).padStart(2, '0');
+        const d = String(value.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+    }
+    return String(value);
 }
 
 function requireDb() {
@@ -26,7 +35,8 @@ function emailLinkedElsewhereError() {
 
 // Runs inside a transaction. Returns the row already linked to this identity, links an existing
 // unlinked row with the same (verified) email, or creates a new row.
-async function linkOrCreateInTransaction(client, { sub, email, name, requestedRole }) {
+// New profiles are always DONOR; elevated roles are granted by an admin.
+async function linkOrCreateInTransaction(client, { sub, email, name }) {
     const bySub = await client.query(`SELECT ${USER_COLUMNS} FROM users WHERE auth_user_id = $1`, [sub]);
     if (bySub.rows[0]) return { user: bySub.rows[0], linked: false, created: false };
 
@@ -45,12 +55,11 @@ async function linkOrCreateInTransaction(client, { sub, email, name, requestedRo
         return { user: res.rows[0], linked: true, created: false };
     }
 
-    const role = SELF_ASSIGNABLE_ROLES.includes(requestedRole) ? requestedRole : 'DONOR';
     const res = await client.query(
         `INSERT INTO users (auth_user_id, full_name, email, role)
-         VALUES ($1, $2, $3, $4)
+         VALUES ($1, $2, $3, 'DONOR')
          RETURNING ${USER_COLUMNS}`,
-        [sub, name || email, email, role]
+        [sub, name || email, email]
     );
     return { user: res.rows[0], linked: false, created: true };
 }
@@ -128,6 +137,46 @@ const DataStore = {
             values
         );
         return res.rows[0] || null;
+    },
+
+    // Admin delete of the app profile: frees the seats the user holds, then deletes the row.
+    // FK cascades remove their appointments, donation records and notifications. The cascade
+    // alone would not decrement slots.current_bookings, so that happens here in the same transaction.
+    async deleteUserCascade(userId) {
+        requireDb();
+        return await executeTransaction(async (client) => {
+            const userRes = await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
+            if (!userRes.rows[0]) {
+                const err = new Error('User not found.');
+                err.statusCode = 404;
+                throw err;
+            }
+
+            await client.query(
+                `SELECT s.id FROM slots s
+                 JOIN appointments a ON a.slot_id = s.id
+                 WHERE a.user_id = $1 AND a.status <> 'CANCELLED'
+                 ORDER BY s.id FOR UPDATE OF s`,
+                [userId]
+            );
+
+            await client.query(
+                `UPDATE slots s SET current_bookings = GREATEST(0, s.current_bookings - x.n)
+                 FROM (
+                     SELECT slot_id, COUNT(*)::int AS n FROM appointments
+                     WHERE user_id = $1 AND status <> 'CANCELLED'
+                     GROUP BY slot_id
+                 ) x
+                 WHERE s.id = x.slot_id`,
+                [userId]
+            );
+
+            const deletedRes = await client.query(
+                `DELETE FROM users WHERE id = $1 RETURNING ${USER_COLUMNS}`,
+                [userId]
+            );
+            return deletedRes.rows[0];
+        });
     },
 
     async getAllUsers() {
@@ -281,6 +330,46 @@ const DataStore = {
         requireDb();
         await query('DELETE FROM drives WHERE id = $1', [id]);
         return true;
+    },
+
+    // Admin delete: notify donors with active bookings, then delete the drive (cascades slots,
+    // appointments, donation records). Locking every slot first blocks new bookings, so no
+    // booking can slip in between reading the donors and deleting.
+    async deleteDriveAndNotify(driveId) {
+        requireDb();
+        return await executeTransaction(async (client) => {
+            const driveRes = await client.query(
+                'SELECT id, title, drive_date FROM drives WHERE id = $1 FOR UPDATE',
+                [driveId]
+            );
+            const drive = driveRes.rows[0];
+            if (!drive) {
+                const err = new Error('Blood drive not found.');
+                err.statusCode = 404;
+                throw err;
+            }
+
+            await client.query('SELECT id FROM slots WHERE drive_id = $1 ORDER BY id FOR UPDATE', [driveId]);
+
+            const donorsRes = await client.query(
+                `SELECT DISTINCT user_id FROM appointments
+                 WHERE drive_id = $1 AND status IN ('CONFIRMED', 'CHECKED_IN', 'IN_CHAIR')`,
+                [driveId]
+            );
+
+            const message = `"${drive.title}" on ${formatDriveDate(drive.drive_date)} has been cancelled. Your booking was removed. Please book another drive.`;
+            const now = new Date().toISOString();
+            for (const { user_id } of donorsRes.rows) {
+                await client.query(
+                    `INSERT INTO notifications (id, user_id, title, message, type, is_read, created_at)
+                     VALUES ($1, $2, 'Drive cancelled', $3, 'INFO', false, $4)`,
+                    [crypto.randomUUID(), user_id, message, now]
+                );
+            }
+
+            await client.query('DELETE FROM drives WHERE id = $1', [driveId]);
+            return { title: drive.title, notified_count: donorsRes.rows.length };
+        });
     },
 
     async getSlotsByDriveId(driveId) {

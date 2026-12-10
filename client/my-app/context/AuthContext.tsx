@@ -4,8 +4,6 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { api, ApiError, clearAuthToken, User } from '@/lib/api';
 import { authClient } from '@/lib/auth/client';
 
-export type SelfAssignableRole = 'DONOR' | 'COORDINATOR' | 'STAFF';
-
 /** Thrown by auth actions. `code` lets pages switch to the verify-email step. */
 export class AuthFlowError extends Error {
     constructor(message: string, public readonly code?: string) {
@@ -32,7 +30,7 @@ interface AuthContextType {
     /** Step 1: checks the code and makes sure there is a Neon session. Codes are single-use. */
     verifyEmailCode: (input: { email: string; password: string; code: string }) => Promise<void>;
     /** Step 2: links/creates the app profile. Safe to retry without a new code. */
-    completeProfile: (role?: SelfAssignableRole) => Promise<User>;
+    completeProfile: () => Promise<User>;
     logout: () => Promise<void>;
     refreshUser: () => Promise<void>;
 }
@@ -89,9 +87,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return () => { cancelled = true; };
     }, []);
 
-    const finishSignIn = async (role?: SelfAssignableRole): Promise<User> => {
+    const finishSignIn = async (): Promise<User> => {
         clearAuthToken();
-        const { user: profile } = await api.syncProfile(role);
+        const { user: profile } = await api.syncProfile();
         setUser(profile);
         return profile;
     };
@@ -128,7 +126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
     };
 
-    const completeProfile = (role?: SelfAssignableRole): Promise<User> => finishSignIn(role);
+    const completeProfile = (): Promise<User> => finishSignIn();
 
     const logout = async (): Promise<void> => {
         await authClient.signOut();

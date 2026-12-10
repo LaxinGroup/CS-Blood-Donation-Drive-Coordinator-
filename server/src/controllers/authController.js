@@ -12,12 +12,11 @@ const AuthController = {
     // POST /api/auth/profile — idempotent; safe to call after every sign-in
     async syncProfile(req, res, next) {
         try {
-            const requestedRole = typeof req.body?.role === 'string' ? req.body.role : undefined;
+            // Any role in the body is ignored: new profiles are always DONOR
             const result = await DataStore.linkOrCreateUserForIdentity({
                 sub: req.identity.sub,
                 email: req.identity.email,
-                name: req.identity.name,
-                requestedRole
+                name: req.identity.name
             });
 
             const action = auditActionFor(result);

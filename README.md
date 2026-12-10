@@ -85,7 +85,32 @@ npm run dev
 ```
 
 ### 3. Accounts
-Sign up at `/register` and verify the emailed code. Accounts created before the move to Neon Auth are linked automatically when someone registers again with the same email. An ADMIN role can only be granted by an existing admin.
+Sign up at `/register` and verify the emailed code. Accounts created before the move to Neon Auth are linked automatically when someone registers again with the same email.
+
+- **Sign-up creates donors only.** Any role sent at sign-up is ignored.
+- **Coordinators and medical staff** sign up as donors first. An admin then changes their role on the **Admin** page (`/admin`).
+- **Admins** are sent to `/admin` after signing in. There they can change roles, delete users (including their Neon Auth sign-in) and delete drives (donors with an active booking are notified). An admin cannot change their own role or delete themselves.
+
+#### Creating the first admin (one-time)
+Sign-up cannot create admins, so promote the first one directly in the database:
+
+1. Sign up at `/register` with the email you want to use as admin, and verify it.
+2. In the Neon SQL editor, run:
+   ```sql
+   UPDATE users SET role = 'ADMIN' WHERE LOWER(email) = LOWER('your-email@example.com');
+   ```
+3. Sign out and sign back in. You land on `/admin`.
+
+After that, assign every other role from the Admin page.
+
+#### Enabling user deletion
+Deleting a user also deletes their Neon Auth sign-in through the Neon API. Add these to `server/.env` (and your API host's environment); they are server-only secrets:
+
+- `NEON_API_KEY`: a Neon API key
+- `NEON_PROJECT_ID`: the Neon project ID
+- `NEON_AUTH_BRANCH_ID`: the branch that hosts Neon Auth
+
+Without all three, the Admin page refuses to delete users and nothing is deleted. Note: Neon's docs don't say whether a deleted person's current session ends immediately. They may keep access until that session expires, but they can't sign in again.
 
 ---
 

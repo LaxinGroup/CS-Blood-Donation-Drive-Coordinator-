@@ -93,17 +93,27 @@ Required before saving:
   are Neon Auth endpoints behind the Next.js proxy `/api/auth/[...path]` — not Express routes.
 - `POST /api/auth/profile` (Express) — requires a valid Neon JWT with `emailVerified: true`.
   Idempotent: returns the linked `users` row, links an unlinked row with the same email
-  (`FOR UPDATE`), or creates one (role DONOR|COORDINATOR|STAFF; never ADMIN). 201 when created,
-  409 if the email row is linked to a different identity.
+  (`FOR UPDATE`), or creates one (always DONOR; any `role` in the body is ignored — elevated
+  roles are granted by an admin). 201 when created, 409 if the email row is linked to a
+  different identity.
 - `GET|PUT /api/auth/me` (Express) — current profile. 401 bad/expired token, 403
   `EMAIL_NOT_VERIFIED`, 403 `PROFILE_REQUIRED` when no linked row exists yet.
+- `PUT /api/admin/users/:id/role` — ADMIN only; 400 when an admin targets their own id.
+- `DELETE /api/admin/users/:id` — ADMIN only; 400 for own id, 503 when `NEON_API_KEY` /
+  `NEON_PROJECT_ID` / `NEON_AUTH_BRANCH_ID` are not set (nothing deleted). Deletes the Neon
+  Auth login first via the Neon API (404 there = already gone; other failures → 502, nothing
+  deleted), then in one transaction frees the user's held slot capacity and deletes the row
+  (cascading appointments, donation records, notifications).
+- `DELETE /api/admin/drives/:id` — ADMIN only; in one transaction locks the drive's slots,
+  notifies donors with CONFIRMED/CHECKED_IN/IN_CHAIR bookings, then deletes the drive;
+  returns `notified_count`.
 
 Pin any further endpoint exactly as each sprint implements it and keep this table current.
 
 ## 7. Security
 
 Never expose to the browser: `NEON_AUTH_COOKIE_SECRET` (server-only, never `NEXT_PUBLIC_`),
-`DATABASE_URL`, full pre-screen medical answers beyond what the donor's own session needs to see.
+`NEON_API_KEY` (Express only), `DATABASE_URL`, full pre-screen medical answers beyond what the donor's own session needs to see.
 
 Never run from the browser: slot-capacity locking/booking decisions, role authorization,
 donation-record writes. Take identity (user id, email) only from the verified JWT, never from a

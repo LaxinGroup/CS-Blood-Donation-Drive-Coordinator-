@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useAuth, SelfAssignableRole } from '@/context/AuthContext';
+import { useAuth } from '@/context/AuthContext';
 import { RefreshCw } from 'lucide-react';
 import PasswordInput from '@/components/PasswordInput';
 import VerifyEmailStep from '@/components/VerifyEmailStep';
@@ -12,10 +12,6 @@ import { homePathFor } from '@/lib/roles';
 
 const MIN_PASSWORD_LENGTH = 8;
 
-function isSelfAssignableRole(value: string): value is SelfAssignableRole {
-    return value === 'DONOR' || value === 'COORDINATOR' || value === 'STAFF';
-}
-
 export default function RegisterPage() {
     const { register, sendVerificationCode } = useAuth();
     const router = useRouter();
@@ -23,7 +19,6 @@ export default function RegisterPage() {
     const [fullName, setFullName] = useState('');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
-    const [role, setRole] = useState<SelfAssignableRole>('DONOR');
     const [isLoading, setIsLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [awaitingCode, setAwaitingCode] = useState(false);
@@ -76,7 +71,6 @@ export default function RegisterPage() {
                     <VerifyEmailStep
                         email={email}
                         password={password}
-                        role={role}
                         intro="Enter the code we emailed you to finish creating your account. If you registered before the sign-in change, your bookings and history come back once you verify."
                         onVerified={handleVerified}
                     />
@@ -99,7 +93,7 @@ export default function RegisterPage() {
                     </div>
 
                     <div className="field">
-                        <label htmlFor="reg-email">Campus email</label>
+                        <label htmlFor="reg-email">Email</label>
                         <input
                             id="reg-email"
                             className="input"
@@ -109,20 +103,6 @@ export default function RegisterPage() {
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                         />
-                    </div>
-
-                    <div className="field">
-                        <label htmlFor="reg-role">Account type</label>
-                        <select
-                            id="reg-role"
-                            className="input"
-                            value={role}
-                            onChange={(e) => { if (isSelfAssignableRole(e.target.value)) setRole(e.target.value); }}
-                        >
-                            <option value="DONOR">Donor (student or staff)</option>
-                            <option value="COORDINATOR">Drive coordinator</option>
-                            <option value="STAFF">Medical staff (phlebotomist)</option>
-                        </select>
                     </div>
 
                     <div className="field">

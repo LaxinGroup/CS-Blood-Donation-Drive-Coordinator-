@@ -207,11 +207,11 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 
 export const api = {
     // Auth
-    // Links the signed-in Neon Auth identity to the app's user row (or creates it). Idempotent.
-    async syncProfile(role?: User['role']) {
+    // Links the signed-in Neon Auth identity to the app's user row (or creates it as a DONOR). Idempotent.
+    async syncProfile() {
         return request<{ success: boolean; linked: boolean; user: User }>('/auth/profile', {
             method: 'POST',
-            body: JSON.stringify(role ? { role } : {}),
+            body: JSON.stringify({}),
         });
     },
 
@@ -401,6 +401,18 @@ export const api = {
         return request<{ success: boolean; user: User }>(`/admin/users/${id}/role`, {
             method: 'PUT',
             body: JSON.stringify({ role }),
+        });
+    },
+
+    async adminDeleteUser(id: string) {
+        return request<{ success: boolean; message: string }>(`/admin/users/${id}`, {
+            method: 'DELETE',
+        });
+    },
+
+    async adminDeleteDrive(id: string) {
+        return request<{ success: boolean; message: string; notified_count: number }>(`/admin/drives/${id}`, {
+            method: 'DELETE',
         });
     },
 

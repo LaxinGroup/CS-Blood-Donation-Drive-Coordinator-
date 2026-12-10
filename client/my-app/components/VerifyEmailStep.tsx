@@ -2,13 +2,12 @@
 
 import React, { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { useAuth, SelfAssignableRole } from '@/context/AuthContext';
+import { useAuth } from '@/context/AuthContext';
 import type { User } from '@/lib/api';
 
 interface VerifyEmailStepProps {
     email: string;
     password: string;
-    role?: SelfAssignableRole;
     /** Shown above the form, e.g. why the user landed here. */
     intro: string;
     onVerified: (user: User) => void;
@@ -27,7 +26,7 @@ function Spinner({ label }: { label: string }) {
     );
 }
 
-export default function VerifyEmailStep({ email, password, role, intro, onVerified }: VerifyEmailStepProps) {
+export default function VerifyEmailStep({ email, password, intro, onVerified }: VerifyEmailStepProps) {
     const { verifyEmailCode, completeProfile, sendVerificationCode } = useAuth();
     const [code, setCode] = useState('');
     // Codes are single-use: once accepted, retries only repeat the profile step
@@ -39,7 +38,7 @@ export default function VerifyEmailStep({ email, password, role, intro, onVerifi
 
     const finishProfile = async () => {
         try {
-            onVerified(await completeProfile(role));
+            onVerified(await completeProfile());
         } catch (err: unknown) {
             setErrorMessage(errorText(err, 'Could not finish setting up your account.'));
             setIsWorking(false);
